@@ -987,7 +987,25 @@ class AniPolisher(MayaQWidgetDockableMixin, QtWidgets.QMainWindow):
                         f = min(min(future_keys) - current_frame, f)
                     else:
                         f = max(max(future_keys) - current_frame, f)
-            cmds.keyframe(edit=True, time=t, relative=True, timeChange=f)
+
+            selected_key_attrs = cmds.keyframe(query=True, selected=True, name=True) or []
+            selected_key_times = cmds.keyframe(query=True, selected=True) or []
+            if isinstance(selected_key_attrs, str):
+                selected_key_attrs = [selected_key_attrs]
+            if isinstance(selected_key_times, (int, float)):
+                selected_key_times = [selected_key_times]
+
+            key_selection = list(zip(selected_key_attrs, selected_key_times))
+
+            if key_selection:
+                cmds.selectKey(clear=True)
+
+            try:
+                cmds.keyframe(edit=True, time=t, relative=True, timeChange=f)
+            finally:
+                for attr, key_time in key_selection:
+                    cmds.selectKey(attr, add=True, time=(key_time, key_time))
+
             self.add_frames_to_future_ranges(f, alt_pressed)
         elif alt_pressed:
             # del future
@@ -999,13 +1017,21 @@ class AniPolisher(MayaQWidgetDockableMixin, QtWidgets.QMainWindow):
                 # 選択されたキーを n_frames だけ移動
                 maxr = max(selected_keys)
                 minr = min(selected_keys)
-                if future_keys:
+
+                if f > 0:
+                    neighbor_range = (maxr + 1, None)
+                else:
+                    neighbor_range = (-999999, minr - 1)
+
+                neighbor_keys = cmds.keyframe(query=True, time=neighbor_range)
+
+                if neighbor_keys:
                     if f > 0:
-                        nearest_key = min(future_keys)
+                        nearest_key = min(neighbor_keys)
                         if maxr + f > nearest_key:
                             f = nearest_key - maxr
                     else:
-                        nearest_key = max(future_keys)
+                        nearest_key = max(neighbor_keys)
                         if minr + f < nearest_key:
                             f = nearest_key - minr
                 cmds.keyframe(edit=True, time=(minr, maxr), relative=True, timeChange=f)
